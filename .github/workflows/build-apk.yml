@@ -1,0 +1,70 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # solo para adjuntar el APK a un Release cuando se sube un tag vX.Y.Z
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Permisos del wrapper
+        run: chmod +x gradlew
+
+      # Firma propia (opcional). Sin estos secretos se firma con la clave de debug.
+      - name: Preparar firma
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KS_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=$KS_ALIAS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$KS_KEY_PASS" >> "$GITHUB_ENV"
+            echo "Firmando con el keystore propio."
+          else
+            echo "Sin keystore propio: se firma con la clave de debug."
+          fi
+
+      # Prueba EN VIVO de las dos fuentes con los mismos parsers de la app.
+      # No bloquea el build (una página caída no debe impedir generar el APK), pero queda en el log.
+      - name: Extracción en vivo de ambas cotizaciones
+        continue-on-error: true
+        env:
+          LIVE_CHECK: '1'
+        run: ./gradlew testDebugUnitTest --tests "*LiveSourcesTest*" --no-build-cache --rerun -i | grep -E "LIVE|FAILED|AssertionError|BUILD"
+
+      - name: Tests y APKs
+        run: ./gradlew testDebugUnitTest assembleDebug assembleRelease
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: currency-convert-apk
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/apk/debug/*.apk
+
+      - name: Adjuntar a Release (solo en tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: app/build/outputs/apk/release/app-release.apk
