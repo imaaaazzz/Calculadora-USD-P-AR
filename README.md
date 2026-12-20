@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Currency Convert (PEN → ARS)
 
 App Android nativa (Kotlin + Jetpack Compose + Material 3) que convierte **soles peruanos a pesos argentinos**:
@@ -71,3 +72,6 @@ app/src/main/java/app/currencyconvert/pen2ars/
   data/   RateRepository (OkHttp), Storage (DataStore), Connectivity
   ui/     MainViewModel, MainScreen (Compose), Theme
 ```
+=======
+# Calculadora-USD-P-AR
+>>>>>>> c846e1d60b1aed9828efb444f751aea1d8cf226e
