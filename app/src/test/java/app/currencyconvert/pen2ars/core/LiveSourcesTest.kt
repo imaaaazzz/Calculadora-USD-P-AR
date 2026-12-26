@@ -1,31 +1,28 @@
 package app.currencyconvert.pen2ars.core
 
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
-import java.time.Duration
+import java.net.HttpURLConnection
+import java.net.URL
 import org.junit.Test
 
 /**
- * Prueba EN VIVO contra las páginas reales, usando los mismos parsers que la app.
- * No corre salvo que exista la variable de entorno LIVE_CHECK=1 (así no rompe compilaciones sin Internet):
- *
- *   LIVE_CHECK=1 ./gradlew testDebugUnitTest --tests "*LiveSourcesTest*" -i
- *
- * Falla (con el motivo) si alguna fuente no responde o cambió su estructura.
+ * Prueba EN VIVO contra las páginas reales, con los mismos parsers que la app.
+ * Solo corre si existe la variable de entorno LIVE_CHECK=1.
  */
 class LiveSourcesTest {
-    private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
-        .followRedirects(HttpClient.Redirect.NORMAL).build()
 
     private fun get(url: String): String {
-        val req = HttpRequest.newBuilder(URI(url)).timeout(Duration.ofSeconds(15))
-            .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36")
-            .header("Accept-Language", "es-AR,es;q=0.9").build()
-        val resp = http.send(req, HttpResponse.BodyHandlers.ofString())
-        check(resp.statusCode() in 200..299) { "HTTP ${resp.statusCode()} en $url" }
-        return resp.body()
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 10_000
+        c.readTimeout = 15_000
+        c.instanceFollowRedirects = true
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36")
+        c.setRequestProperty("Accept-Language", "es-AR,es;q=0.9")
+        try {
+            check(c.responseCode in 200..299) { "HTTP ${c.responseCode} en $url" }
+            return c.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            c.disconnect()
+        }
     }
 
     @Test fun extraeLasDosCotizacionesReales() {
